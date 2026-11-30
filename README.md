@@ -7,3 +7,7 @@ Bu depo yalnızca iki iş için var:
 - `/index.html`: kök adresi oyuna yönlendirir.
 
 `.nojekyll` GitHub Pages'in `.well-known` klasörünü yayınlaması için gerekli; silme.
+
+`assetlinks.json` içinde yükleme anahtarının SHA-256 parmak izi var (herkese açık bilgi; gizli değil). Play Console'a ilk yüklemeden sonra
+Google'ın "Uygulama imzalama anahtarı" SHA-256'sı da aynı listeye eklenmeli. İki paket kimliği yazılı (`com.neonxi.app` planlanan,
+`io.github.erenkaynak1.twa` PWABuilder'ın ilk paketi); hangisi Play'e yüklenirse o kullanılır, diğeri sonra silinebilir.
