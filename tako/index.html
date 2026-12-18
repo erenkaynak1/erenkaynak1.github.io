@@ -12,9 +12,28 @@ function txt(t,x,y,z=18,f=cream,align='center',font='system-ui'){c.textAlign=ali
 function local(x,y,k,fn){c.save();c.translate(x,y);c.scale(k,k);fn();c.restore()}
 c.lineJoin=c.lineCap='round'
 let paths=[[[0,148],[188,148],[260,260],[435,260],[525,142],[713,142],[820,328],[1110,328]],[[0,480],[135,480],[232,385],[410,385],[488,502],[685,502],[820,328],[1110,328]]].map(a=>{let b=[];for(let i=1;i<a.length;i++){let [x,y]=a[i-1],[u,v]=a[i],n=M.ceil(M.hypot(x-u,y-v));for(let j=0;j<n;j++)b.push(P(x+(u-x)*j/n,y+(v-y)*j/n))}return b})
+
+// Round the painted road and the navigation curve together.
+paths=paths.map(row=>row.map((p,j)=>{
+ let l=row[Math.max(0,j-42)],r=row[Math.min(row.length-1,j+42)]
+ return j<43||j>=row.length-43?p:P((l.x+p.x*2+r.x)/4,(l.y+p.y*2+r.y)/4)
+}))
+function advance(e){
+ let a=paths[e.l],i=Math.floor(e.d),p=a[i],q=a[i+1]||p,u=e.d-i
+ e.x=p.x+(q.x-p.x)*u;e.y=p.y+(q.y-p.y)*u+e.lane
+}
+let pulse=0
+function rally(){
+ if(hero.h<=0||pulse>0)return
+ pulse=32;beep(590,.28)
+ fx.push({ring:true,x:hero.x,y:hero.y,t:.64})
+ for(let e of en)if(D(e,hero)<122){hurt(e,34,true);e.slow=2.5}
+ for(let a of [hero,...army])if(a.h>0&&D(a,hero)<122)a.h=Math.min(a.max,a.h+32)
+}
+
 function road(p){let d=1e4,q;for(let a of paths)for(let i=0;i<a.length;i+=6){let n=D(p,a[i]);if(n<d)d=n,q=a[i]}return {d,q}}
 const colors=['#297c70','#814bb4','#ad4830','#33699f'],names=['Okçu','Büyücü','Topçu','Kışla'],cost=[[80,70,110],[110,90,140],[140,110,160],[90,75,120]],radius=t=>[t.l>1?182:152,158,178,142][t.i]
-const [meadow,cast,keep]=['meadow','cast','keep'].map(name=>{let im=new Image();im.src=name+'.webp';return im})
+const [meadow,cast,keep,grove]=['meadow','cast','keep','grove'].map(name=>{let im=new Image();im.src=name+'.webp';return im})
 const bg=document.createElement('canvas')
 bg.width=C.width;bg.height=C.height
 const cells=[[95,0,248,370],[450,0,268,370],[795,35,301,330],[1158,8,369,362],[54,380,295,262],[395,398,348,211],[800,387,325,253],[1164,375,361,266],[4,660,368,343],[374,647,390,354],[766,670,398,329],[1150,702,361,297]]
@@ -31,6 +50,11 @@ for(let a of paths)for(let j=0;j<a.length-5;j++){
  if(R()<.36){oval(x,y+1,w,w*.68,'#785334');oval(x,y,w,w*.56,'#c69e70');oval(x-1,y-1,w*.65,w*.28,'#f5d799')}
  else{oval(x,y,5,2,'#627c2a');line([x-4,y-4,x,y,x+2,y-6],'#8db137',2);if(R()<.15)oval(x,y-4,2,2,cream)}
  }}
+let rects=[[12,5,500,500],[506,115,501,374],[1026,12,500,484],[7,638,509,332],[535,497,475,519],[1020,596,510,399]]
+for(let [id,x,y,w] of [[0,25,122,132],[1,109,113,65],[2,921,159,119],[0,1012,149,117],[5,964,171,54],[0,1174,154,146],[0,7,354,140],[1,62,377,68],[5,36,402,46],[3,332,105,66],[3,393,104,60],[1,450,109,46],[4,1050,334,62],[4,1182,353,56],[3,1087,409,71],[3,1157,410,70],[0,1200,551,148],[1,1124,557,86],[5,1072,577,65],[0,963,605,104],[0,14,620,115],[5,86,577,58],[3,293,569,64],[3,352,568,58],[1,392,579,52]]){
+ let a=rects[id],h=w*a[3]/a[2]
+ shadow(x,y-3,w*.4);c.drawImage(grove,...a.map(v=>v/2),x-w/2,y-h,w,h)
+}
 shadow(1108,340,84)
 c.drawImage(keep,986,174,246,170)
 bg.getContext('2d').drawImage(C,0,0)
@@ -78,7 +102,7 @@ if(i==6)oval(0,0,24,8,'#29aeff44',hero.until>time?gold:'#aeefff',2)
 if(a.slow>0)oval(0,0,22,7,null,'#acebff',2)
 c.translate(dir*6*thrust,walk?-M.abs(M.sin(ph))*4:-1.2*M.sin(time*3+i))
 c.rotate(dir*thrust*.15+(walk?.055*M.cos(ph):0))
-if(a.go&&a.go.x>a.x)c.scale(-1,1)
+if((a.go&&a.go.x>a.x)||(i>=6&&!a.go&&a.target&&a.target.x>a.x))c.scale(-1,1)
 unit(i)
 if(a.flash>0)glow(0,-23,26,'#ffdec3df')
 if(i==5)glow(15,-46,12,'#ff4129cc')
@@ -87,9 +111,14 @@ if(a.h<a.max||i==6)bar(a,a.y-67*k,36*k)
 if(i==6&&hero.flag>0){box(a.x-17,a.y+10,34,4,ink);box(a.x-17,a.y+10,M.min(34,hero.flag*6.8),4,gold)}
 }
 for(let f of fx){
+if(f.ring){
+ let u=1-f.t/.64;c.globalAlpha=1-u;glow(f.x,f.y,140,'#70eaff');oval(f.x,f.y,122*u,122*u,null,cream,5)
+ for(let j=0;j<22;j++){let a=j*6.28/22;oval(f.x+M.cos(a)*122*u,f.y+M.sin(a)*122*u,3,3,gold)}
+ c.globalAlpha=1;continue
+}
 if(f.coin){let u=1-f.t/.38;local(f.x,f.y-34-u*36,1,()=>{oval(0,0,7,8,gold,'#854422');txt([4,3,7,6,10,50][f.i],0,0,11,ink)});continue}
 let e=f.target,x=e.x,y=e.y-17
-if(!f.kind){c.beginPath();c.arc(x,y,19,time*15,time*15+2.2);paint(null,cream,4);continue}
+if(!f.kind){let u=1-f.t/.13;c.beginPath();c.arc(x,y,21,-2+u*2,1+u*2);paint(null,cream,4);continue}
 let u=1-f.t/.5,p=M.min(1,u*2.5),h=f.blast?51:15
 let X=f.x+(x-f.x)*p,Y=f.y+(y-f.y)*p-h*4*p*(1-p)
 if(p<1){
@@ -110,24 +139,35 @@ function persist(){try{localStorage.tako01=JSON.stringify(save)}catch{}}
 let audio,sound=true
 function beep(h,d=.09){if(!audio||!sound)return;let o=audio.createOscillator(),g=audio.createGain();o.frequency.value=h;o.frequency.exponentialRampToValueAtTime(h*.58,audio.currentTime+d);g.gain.value=.036;g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}
 let state='home',wave,time,money,hp,queue,en,towers,hero,army,fx,next,cd,mode,sel,pos,msg,ttl,speed,buttons=[],kills,reward,level
-function reset(){wave=time=cd=kills=0;money=300+save.tech[0]*20;hp=20;en=[];queue=[];army=[];towers=[];fx=[];level=M.min(10,1+M.floor(save.xp/100));let max=240+save.tech[2]*40+15*(level-1);hero={x:850,y:328,max,h:max,hit:0,flag:0};next=Infinity;speed=1;clear();say('Bir kule seç, çimlere dokun ve inşa et.',6)}
+function reset(){pulse=0;wave=time=cd=kills=0;money=300+save.tech[0]*20;hp=20;en=[];queue=[];army=[];towers=[];fx=[];level=M.min(10,1+M.floor(save.xp/100));let max=240+save.tech[2]*40+15*(level-1);hero={x:850,y:328,max,h:max,hit:0,flag:0};next=Infinity;speed=1;clear();say('Kuleyi çimlere sürükle veya seçip dokun.',6)}
 function clear(){mode=-1;sel=pos=null}
 function say(s,t=2.5){msg=s;ttl=t}
 function start(){if(wave>=10||queue.length)return
 if(wave){let bonus=M.max(0,M.floor(next-time));money+=bonus;if(bonus)say('Erken çağrı  +'+bonus+' altın')}
 let a=waves[wave++].flatMap((n,i)=>Array(n).fill(i));for(let j=a.length-1;j;j--){let k=(j*13+7)%(j+1);[a[j],a[k]]=[a[k],a[j]]}
 if(wave==10)a.push(5)
-queue=a.map((i,j)=>({i,l:wave<3||i==5?0:j%2,t:time+M.floor(j/M.ceil(a.length/4))*13+9*(j%M.ceil(a.length/4))/M.max(1,M.ceil(a.length/4)-1)}));queue[queue.length-1].t=time+48;next=time+70;beep(390,.35);if(wave==3)say('Güney yolu açıldı! Zırhlılara büyüyle karşılık ver.',5)}
-function spawn({i,l}){let max=[65,40,150,100,350,2400][i];en.push({...paths[l][0],l,i,h:max,max,d:0,hit:0,slow:0,left:paths[l].length})}
+let span=[0,31,36,40,43,45,46,47,48,48,48][wave]
+queue=a.map((i,j)=>({i,l:wave<3||i==5?0:j%2,lane:i==5?0:((j*7)%5-2)*4,t:time+span*j/(a.length-1)}))
+next=time+span+17;beep(390,.35);if(wave==3)say('Güney yolu açıldı! Zırhlılara büyüyle karşılık ver.',4)}
+function spawn({i,l,lane=0}){let max=[65,40,150,100,350,2400][i];en.push({...paths[l][0],l,i,lane,h:max,max,d:0,hit:0,slow:0,left:paths[l].length})}
 function hurt(e,n,magic=false){if(e.h<=0)return;e.h-=n*(1-(magic?[0,.1,0,.65,.15,.2]:[0,0,.55,0,.25,.2])[e.i]);e.flash=.09
 if(e.h<=0){money+=[4,3,7,6,10,50][e.i];kills++;fx.push({...e,t:.38,coin:true})}}
 function end(win){state=win?'won':'lost';save.xp+=kills;reward=win?(save.wins?10:30):0;if(win){save.wins++;save.wood+=reward;save.stone+=reward==30?20:5}persist();clear();beep(win?780:150,.6)}
 function step(dt){time+=dt;ttl-=dt;cd=M.max(0,cd-dt);if(wave&&wave<10&&time>=next)start()
 while(queue.length&&queue[0].t<=time)spawn(queue.shift())
-fx=fx.filter(f=>(f.t-=dt)>0)
+pulse=M.max(0,pulse-dt)
+for(let f of fx){
+ f.t-=dt
+ if(!f.kind||f.done||f.t>.30)continue
+ f.done=true
+ let e=f.target
+ if(f.blast){for(let u of en)if(D(u,e)<f.r)hurt(u,f.damage);beep(100,.13)}
+ else if(e.h>0){hurt(e,f.damage,f.kind==2);if(f.chill)e.slow=e.i==3?1:2}
+}
+fx=fx.filter(f=>f.t>0)
 if(hero.h<=0){hero.flag=0;if((hero.res-=dt)<=0)Object.assign(hero,{h:hero.max,x:1000,y:328,go:null})}
 else {if(hero.go){let n=D(hero,hero.go),r=M.min(1,dt*162/(n||1));hero.x+=(hero.go.x-hero.x)*r;hero.y+=(hero.go.y-hero.y)*r;if(n<2)hero.go=null}
-let zone=p=>p.x>=810?2:p.y<324?0:1,z=road(hero).d<46?zone(hero):-1
+let zone=p=>p.x>=810?2:p.y<324?0:1,z=hero.go||hero.zone==null||hero.x!==hero.px||hero.y!==hero.py?(road(hero).d<46?zone(hero):-1):hero.zone;hero.px=hero.x;hero.py=hero.y
 if(z!=hero.zone)hero.zone=z,hero.flag=0
 if(z>=0&&(hero.flag+=dt)>=5)hero.buff=z,hero.until=time+3}
 army=army.filter(a=>a.h>0&&a.life>time)
@@ -138,16 +178,17 @@ for(let e of en){e.flash-=dt;e.hit-=dt;e.slow-=dt
 let near=friends.filter(a=>a.h>0&&D(a,e)<(e.i==5?48:32)&&!a.target)
 let a=near[0];e.blocked=!!a
 if(a){a.target=e;if(e.hit<=0){e.hit=1;for(let u of near.slice(0,e.i>=4?2:1)){let shield=u!=hero&&hero.h>0&&hero.until>time&&hero.buff==(u.x>=810?2:u.y<324?0:1);u.h-=[8,6,14,12,24,35][e.i]*(shield?.8:1);if(u==hero&&u.h<=0)hero.res=18}}}
-else{e.d+=dt*40*[1,1.7,.75,1,.6,.45][e.i]*(e.slow>0?.7:1)*(e.i==1&&e.d>150&&e.d<320?1.25:1);e.left=paths[e.l].length-e.d;if(e.left<=0){hp-=[1,1,1,1,3,20][e.i];e.h=0;if(hp<=0)return end(false)}else Object.assign(e,paths[e.l][M.floor(e.d)])}
+else{e.d+=dt*40*[1,1.7,.75,1,.6,.45][e.i]*(e.slow>0?.7:1)*(e.i==1&&e.d>150&&e.d<320?1.25:1);e.left=paths[e.l].length-e.d;if(e.left<=0){hp-=[1,1,1,1,3,20][e.i];e.h=0;if(hp<=0)return end(false)}else advance(e)}
 if(e.i==5&&!e.rage&&e.h<1200){e.rage=true;for(let u of army)if(D(u,e)<110)u.x=M.min(1070,u.x+85);say('Kök Kıran askerlerini geri itti!')}}
 for(let a of friends)if(a.h>0&&a.hit<=0&&a.target){hurt(a.target,a==hero?22+level-1:a.atk);a.hit=1;fx.push({...a,target:a.target,t:.13,color:cream})}
 for(let t of towers){if(t.i==3||(t.hit-=dt)>0)continue
 let e=en.find(e=>e.h>0&&D(t,e)<=radius(t));if(!e)continue
 let i=t.i,l=t.l,n=[9,l>1?48:36,l==3?75:50][i]*(1+.08*save.tech[1]);t.hit=[l==3?.35:.5,1.4,3][i];t.shots++
-if(i==2){for(let u of en)if(D(u,e)<(l>1?76:61))hurt(u,n);beep(100,.13)}
-else hurt(e,n,i==1)
-if(i==1&&l==3&&t.shots%3==0)e.slow=e.i==3?1:2
-t.shot=time;fx.push({kind:i+1,x:t.x,y:t.y-54,target:e,color:[cream,'#e79bff','#ffb64c'][i],t:.5,blast:i==2})}
+
+
+
+t.shot=time;fx.push({kind:i+1,damage:n,r:l>1?76:61,chill:i==1&&l==3&&t.shots%3==0,x:t.x,y:t.y-54,target:e,color:[cream,'#e79bff','#ffb64c'][i],t:.5,blast:i==2})}
+
 en=en.filter(e=>e.h>0)
 if(wave==10&&!queue.length&&!en.length)end(true)}
 function valid(p){return p.x>91&&p.x<1025&&p.y>122&&p.y<555&&!(p.x>890&&(p.y<180||p.y>490))&&road(p).d>53&&!towers.some(t=>D(t,p)<66)}
@@ -162,18 +203,46 @@ if(sel)return clear()
 if(hero.h>0){hero.go=P(M.max(50,M.min(1070,p.x)),M.max(105,M.min(556,p.y)));beep(280)}}
 function build(){if(pos&&money>=cost[mode][0]&&valid(pos)){money-=cost[mode][0];towers.push({born:time,...pos,i:mode,l:1,hit:0,shots:0});clear();beep(540)}}
 function btn(x,y,w,h,s,fn,f=green,size=18,sub=''){box(x,y+4,w,h,'#0e2026');let g=c.createLinearGradient(x,y,x,y+h);g.addColorStop(0,f);g.addColorStop(1,'#102027');box(x,y,w,h,g,'#d6ab62',11,2);box(x+4,y+4,w-8,h-8,null,'#ffdf992e',8,1);txt(s,x+w/2,y+h/2-(sub?11:0),size);if(sub)txt(sub,x+w/2,y+h/2+13,15,gold);buttons.push({x,y,w,h,fn})}
-C.onpointerdown=e=>{e.preventDefault();if(!audio&&window.AudioContext)audio=new AudioContext();audio?.resume();let b=C.getBoundingClientRect(),p=P((e.clientX-b.left)*1200/b.width,(e.clientY-b.top)*675/b.height),a=buttons.find(a=>p.x>=a.x&&p.x<=a.x+a.w&&p.y>=a.y&&p.y<=a.y+a.h);if(a)a.fn();else if(state=='play'&&p.y>70&&p.y<574)act(p);buttons=[]}
+function point(e){let r=C.getBoundingClientRect();return P((e.clientX-r.left)*1200/r.width,(e.clientY-r.top)*675/r.height)}
+let drag=null
+C.onpointerdown=e=>{
+ if(!e.isPrimary)return
+ e.preventDefault();if(!audio&&window.AudioContext)audio=new AudioContext();audio?.resume()
+ let p=point(e),a=buttons.find(a=>p.x>=a.x&&p.x<=a.x+a.w&&p.y>=a.y&&p.y<=a.y+a.h)
+ if(a){let before=mode;a.fn()
+ if(state=='play'&&before==-1&&mode>=0&&mode<4){drag=p;C.setPointerCapture(e.pointerId)}}
+ else if(state=='play'&&p.y>70&&p.y<574)act(p)
+ draw()
+}
+C.onpointermove=e=>{
+ if(!drag||!e.isPrimary||state!='play')return
+ let p=point(e)
+ if(D(p,drag)>15)drag.moved=true
+ if(drag.moved){p.y-=36;pos=valid(p)?p:null;drag.at=p}
+}
+C.onpointerup=e=>{
+ if(!drag||!e.isPrimary)return
+ if(drag.moved&&state=='play'){if(pos)build();else say('Kuleyi çimlik alana bırak.')}
+ drag=null
+}
+C.onpointercancel=()=>{if(drag)clear();drag=null}
 reset()
 function bar(a,y,w){box(a.x-w/2,y,w,6,ink);box(a.x-w/2,y,w*M.max(0,a.h/a.max),5,a.i==null?'#7cf9ac':'#fc6655')}
 function scene(){
-battle()
+for(let j=0;j<2;j++){
+ let y=j?480:148,first=queue.find(q=>q.l==j)
+ let wait=first?M.ceil(first.t-time):0
+ oval(27,y,23,23,'#39251e','#edbf72',3)
+ if(first){local(27,y+14,.56,()=>unit(first.i));if(wait>0) {box(39,y+6,33,21,dark,gold);txt(wait,55,y+17,13)}}
+ else txt(j&&wave<2?'III':'➤',27,y,17,gold)
+}
 for(let j=0;j<2;j++){let y=j?480:148;box(6,y-19,63,38,dark,gold);txt(j&&wave<2?'3. dalga':'➤',37,y,j&&wave<2?13:22,gold)}
 box(12,10,541,58,dark,'#b79967');txt('KALE  '+hp,73,39,19,'#ffb5a0');txt('ALTIN  '+money,215,39,20,gold);txt('DALGA  '+wave+'/10',363,39,18);txt(M.floor(time/60)+':'+String(M.floor(time%60)).padStart(2,'0'),499,39)
 btn(915,10,78,55,sound?'Ses':'Sessiz',()=>sound=!sound,dark,16)
 btn(1003,10,76,55,speed+'×',()=>speed=speed==1?2:1,dark)
 btn(1089,10,98,55,'Duraklat',()=>state='pause',dark,16)
 let boss=en.find(e=>e.i==5);if(boss){box(570,10,330,58,dark,gold);txt('Kök Kıran   '+M.ceil(boss.h),735,30);bar({...boss,x:735},46,290)}
-box(0,575,1200,100,'#10282df5','#af945d',0)
+box(0,575,1200,100,'#261b19e8','#ae7544',0);line([0,579,1200,579],'#e7b664',2)
 if(sel){let t=sel,i=t.i,l=t.l,n=cost[i][l],refund=M.floor(cost[i].slice(0,l).reduce((a,b)=>a+b)*.65)
 txt(names[i]+'  ·  Seviye '+l,31,605,21,gold,'left');txt([['Menzil artar','Daha hızlı atış'],['Hasar artar','Her 3. vuruş yavaşlatır'],['Daha geniş patlama','Hasar artar'],['Asker hasarı artar','Üçüncü asker katılır']][i][l-1]||'En yüksek seviye',31,640,17,cream,'left')
 btn(486,589,270,68,n?'Yükselt  ·  '+n:'Tam gelişti',()=>{if(n&&money>=n){money-=n;t.l++;beep(625)}else if(n)say('Altın yetersiz')},n&&money>=n?green:dark)
@@ -181,9 +250,11 @@ btn(770,589,210,68,'Sat  +'+refund,()=>{money+=refund;towers.splice(towers.index
 else if(mode>=0){txt(mode==4?'Yola dokun  ·  40 altın':names[mode]+'  ·  '+cost[mode][0]+' altın',30,605,21,gold,'left');txt(['Hızlı, tek hedef','Zırha karşı büyü','Alan hasarı','Yakındaki çağrılara +40 can','2 asker  ·  35 saniye'][mode],30,641,17,cream,'left');if(pos)btn(650,590,301,66,'İnşa et',build);else txt(mode==4?'Bir yol seç':'Çimlere dokun',773,624,21);btn(971,590,210,66,'İptal',clear,red)}
 else{for(let i=0;i<4;i++){let x=12+i*163;btn(x,588,153,70,'',()=>{if(money<cost[i][0])return say('Altın yetersiz');mode=i;ttl=0},money>=cost[i][0]?'#304952':'#222f34');local(x+32,644,.65,()=>tower(i,1));txt(names[i],x+99,610,17);txt(cost[i][0],x+99,636,17,gold)}
 btn(667,588,144,70,'Takviye',()=>{if(!cd&&money>=40)mode=4;else say(cd?'Birlikler hazırlanıyor':'Altın yetersiz')},cd?dark:green,18,cd?M.ceil(cd)+' sn':'40 altın')
-btn(822,588,143,70,'Şövalye',()=>say('Boş yere dokunarak yürü. Yolda 5 sn bekleyerek askerleri koru.',5),dark,17,hero.h>0?'Sv. '+level+' • '+M.ceil(hero.h)+' can':M.ceil(hero.res)+' sn')
+btn(822,588,143,70,hero.h<=0?'Şövalye':pulse?'Sancak '+M.ceil(pulse)+'s':'Sancak!',rally,pulse||hero.h<=0?dark:'#2d70ae',17,hero.h>0?'Sv. '+level+' • '+M.ceil(hero.h)+' can':M.ceil(hero.res)+' sn')
 btn(977,588,211,70,!wave?'Savaşı başlat':wave==10?'Son dalga':queue.length?'Dalga sürüyor':'Erken çağır',start,queue.length||wave==10?dark:'#a5522b',18,!wave?'Kuzey yolu':wave==10?'Kaleyi koru':queue.length?queue.length+' düşman kaldı':'+'+M.floor(next-time)+' altın')}
 if(ttl>0){box(221,514,758,48,dark,gold);txt(msg,600,538,18)}
+if(!boss&&wave&&wave<10&&!queue.length){box(566,10,335,58,dark,gold);txt('Sonraki dalga   '+M.ceil(next-time)+' sn',733,31,17);box(581,52,305*M.max(0,(next-time)/17),5,gold)}
+if(!boss&&mode==-1&&!sel&&hero.h>0&&!pulse&&wave&&queue.length){box(566,10,335,58,dark,gold);txt('Sancak hazır  •  İyileştir ve vur',733,39,17,gold)}
 }
 function menu(){buttons=[];box(0,0,1200,675,'#091b2380',null,0)
 if(state=='home'){box(163,73,874,522,'#102a31f7',gold,24,3);box(177,87,846,494,null,'#ac935c',16,1)
@@ -200,7 +271,7 @@ box(195,62,810,550,dark,gold,22)
 let title={king:'Krallık',help:'Savaş rehberi',pause:'Mola',won:'Geçit senin!',lost:'Kale düştü'}[state];txt(title,600,134,44,gold,'center','Georgia')
 if(state=='king'){txt('Odun  '+save.wood+'     •     Taş  '+save.stone+'     •     Deneyim  '+save.xp+'     •     Zafer  '+save.wins,600,201)
 ;['Hazine   +20 başlangıç altını','Dökümhane   +%8 kule hasarı','Zırh   +40 şövalye canı'].forEach((s,i)=>{let l=save.tech[i];btn(285,246+i*82,630,64,s+'    ('+l+'/5)',()=>{if(l<5&&save.wood>=15&&save.stone>=10){save.wood-=15;save.stone-=10;save.tech[i]++;persist();beep(660)}},l<5&&save.wood>=15&&save.stone>=10?green:'#33454b',18,l<5?'15 odun + 10 taş':'Tamamlandı')})}
-else if(state=='help'){['Kule seç, çimlere dokun, inşayı onayla. Yükseltmek için kuleye dokun.','Şövalye boş alana dokunduğunda yürür, durunca savaşır.','Bir yolda 5 sn kalırsa o cephedeki askerler %20 az hasar alır.','Takviye seçip yola dokun. Kışla yakınındaki çağrıları güçlendirir.','Zırhlılara büyü, büyü emicilere ok, kalabalığa top kullan.','Son düşman çıktıktan sonra sıradaki dalgayı erken çağırabilirsin.','Kök Kıran kapıya ulaşırsa kaybedersin. Her 100 av bir seviye kazandırır.'].forEach((s,i)=>txt(s,600,207+i*42,17))}
+else if(state=='help'){['Kule seç, çimlere dokun, inşayı onayla. Yükseltmek için kuleye dokun.','Şövalye boş alana dokunduğunda yürür, durunca savaşır.','Sancak yakınındakileri iyileştirir, düşmanlara hasar verir ve yavaşlatır.','Takviye seçip yola dokun. Kışla yakınındaki çağrıları güçlendirir.','Zırhlılara büyü, büyü emicilere ok, kalabalığa top kullan.','Son düşman çıktıktan sonra sıradaki dalgayı erken çağırabilirsin.','Kök Kıran kapıya ulaşırsa kaybedersin. Her 100 av bir seviye kazandırır.'].forEach((s,i)=>txt(s,600,207+i*42,17))}
 else{txt('Dalga  '+wave+'/10     •     Yenilen düşman  '+kills,600,227,22);txt(state=='pause'?'Savaş duraklatıldı':reward?'+'+reward+' odun   +'+(reward==30?20:5)+' taş   +'+kills+' deneyim':'+'+kills+' deneyim   •   Kalıcı gelişimlerin korundu.',600,293,21,gold);btn(410,361,380,72,state=='pause'?'Devam et':'Tekrar oyna',()=>{if(state!='pause')reset();state='play'})}
 btn(410,505,380,62,state=='pause'?'Savaştan çık':'Ana menü',()=>state='home',state=='pause'?red:green)}
 function draw(){buttons=[];c.drawImage(bg,0,0,1200,675);ambient();if(state=='play')scene();else menu()}
@@ -208,5 +279,5 @@ let last=performance.now()
 function frame(now){let dt=M.min(.1,(now-last)/1000)*speed;last=now;if(state!="pause")clock+=dt;while(dt>0&&state=='play'){step(M.min(.033,dt));dt-=.033}draw();requestAnimationFrame(frame)}
 document.onvisibilitychange=()=>{if(document.hidden&&state=='play')state='pause'}
 txt('Orman hazırlanıyor…',600,333,26)
-Promise.all([meadow,cast,keep].map(im=>im.decode())).then(()=>{terrain();requestAnimationFrame(frame)}).catch(()=>{box(0,0,1200,675,dark);txt('Çizimler yüklenemedi. Sayfayı yenile.',600,333,24)})
+Promise.all([meadow,cast,keep,grove].map(im=>im.decode())).then(()=>{terrain();requestAnimationFrame(frame)}).catch(()=>{box(0,0,1200,675,dark);txt('Çizimler yüklenemedi. Sayfayı yenile.',600,333,24)})
 </script></html>
